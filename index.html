@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>脚本エディター</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=Noto+Serif+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.7.1/mammoth.browser.min.js"></script>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/editor.css">
+<link rel="stylesheet" href="css/yoko.css">
+<link rel="stylesheet" href="css/tate.css">
+<link rel="stylesheet" href="css/print.css">
+</head>
+<body>
+
+<!-- ▓ HEADER ▓ -->
+<div id="hdr">
+  <span id="app-ttl">🎬 脚本エディター</span>
+  <div id="meta">
+    <input class="mi" id="mi-title"  placeholder="作品タイトル">
+    <input class="mi" id="mi-author" placeholder="脚本家名">
+    <input class="mi" id="mi-draft"  placeholder="第〇〇稿">
+  </div>
+  <div id="hdrbts">
+    <button class="btn btn-g"    onclick="newScript()">📄 新規</button>
+    <button class="btn btn-g"    onclick="openModal()">📂 Word読込</button>
+    <button class="btn btn-gold" onclick="doPrint()">🖨 PDF出力</button>
+  </div>
+</div>
+
+<!-- ▓ TOOLBAR ▓ -->
+<div id="toolbar">
+  <button class="tbtn UR" id="btn-undo" onclick="historyUndo()" disabled>↩ 戻る</button>
+  <button class="tbtn UR" id="btn-redo" onclick="historyRedo()" disabled>↪ 進む</button>
+  <div class="tl-sep"></div>
+  <span class="tl-lbl">行の種類：</span>
+  <div class="tbtns">
+    <button class="tbtn H" onclick="applyType('hashira')" title="Ctrl/⌘+1">○ 柱</button>
+    <button class="tbtn S" onclick="applyType('stage')" title="Ctrl/⌘+2">　 ト書き</button>
+    <button class="tbtn D" onclick="applyType('dialogue')" title="Ctrl/⌘+3">「 台詞</button>
+    <button class="tbtn E" onclick="applyType('episode')" title="Ctrl/⌘+4">【 話数</button>
+    <button class="tbtn B" onclick="applyType('break')" title="Ctrl/⌘+5">× 転換</button>
+  </div>
+  <div class="tl-sep"></div>
+  <span class="tl-lbl">書式：</span>
+  <code style="font-size:9px;color:var(--muted);background:white;border:1px solid var(--bd);border-radius:2px;padding:1px 4px;">○場所（時間）</code>
+  <span style="font-size:9px;color:var(--muted)">→柱</span>
+  <span style="font-size:9px;color:var(--muted);margin-left:4px;">名前「セリフ」</span>
+  <span style="font-size:9px;color:var(--muted)">→台詞</span>
+</div>
+
+<!-- ▓ MAIN ▓ -->
+<div id="main">
+
+  <!-- LEFT: EDITOR -->
+  <div id="ep">
+    <div id="ep-hdr">
+      <strong>✏️ 編集エリア</strong>
+      <div id="ed-pill">
+        <button class="edopt on" id="btn-ed-y" onclick="setEditorMode('yoko')">横書き</button>
+        <button class="edopt"    id="btn-ed-t" onclick="setEditorMode('tate')">縦書き</button>
+      </div>
+      <span id="lc">0行</span>
+      <span id="tc">0文字</span>
+    </div>
+    <div id="ed-c">
+      <div id="ed-w">
+        <div id="gutter"></div>
+        <div id="ed-ph">ここに脚本を入力してください。<br><br>○場所（夜）<br>太郎「台詞はこのように入力します」<br>　　ト書きは全角スペースから。</div>
+        <textarea id="editor" spellcheck="false" autocomplete="off"
+          oninput="onInput()" onkeyup="updG()" onclick="updG()" onscroll="onEdScroll()"></textarea>
+      </div>
+    </div>
+    <div id="stbar">
+      <span id="cur-t">現在：—</span>
+      <span id="tot-l">合計 0 行</span>
+      <span id="cc">0 文字</span>
+    </div>
+  </div>
+
+  <!-- RIGHT: PREVIEW -->
+  <div id="pp">
+    <div id="setpanel">
+      <h3>⚙️ 縦書き設定（P-YMK準拠）</h3>
+      <div class="srow">
+        <label class="slbl">1行の文字数<small>縦1カラムの文字数</small></label>
+        <input class="sin" id="s-chars" type="number" min="10" max="60" value="30">
+      </div>
+      <div class="srow">
+        <label class="slbl">1ページの行数<small>横に並ぶカラム数</small></label>
+        <input class="sin" id="s-lines" type="number" min="5" max="40" value="17">
+      </div>
+      <div class="ssep"></div>
+      <div class="srow">
+        <label class="slbl">文字サイズ (px)<small>フォントサイズ</small></label>
+        <input class="sin" id="s-fs" type="number" min="9" max="24" value="13">
+      </div>
+      <div class="srow">
+        <label class="slbl">列間隔（行送り）<small>列幅 = 文字サイズ × この値</small></label>
+        <input class="sin" id="s-lh" type="number" min="1.5" max="3.0" step="0.1" value="1.9">
+      </div>
+      <div class="ssep"></div>
+      <div class="srow">
+        <label class="slbl">メモエリア高さ (px)<small>各ページ上部の余白</small></label>
+        <input class="sin" id="s-memo" type="number" min="40" max="400" value="260">
+      </div>
+      <div class="ssep"></div>
+      <div class="srow">
+        <label class="slbl">フォント<small>プレビュー表示書体</small></label>
+        <select class="sin" id="s-font" style="width:140px;font-size:11px;">
+          <option value="'Noto Serif JP', serif">Noto Serif JP（明朝）</option>
+          <option value="'Noto Sans JP', sans-serif">Noto Sans JP（ゴシック）</option>
+          <option value="'Hiragino Mincho ProN', 'Yu Mincho', serif">ヒラギノ明朝</option>
+          <option value="'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif">ヒラギノ角ゴ</option>
+          <option value="serif">システム明朝</option>
+          <option value="sans-serif">システムゴシック</option>
+        </select>
+      </div>
+      <button class="sap" onclick="applySettings()">✓ 設定を適用</button>
+    </div>
+
+    <div id="pp-hdr">
+      <strong>👁 プレビュー</strong>
+      <div id="pp-r">
+        <button id="btn-set" onclick="toggleSettings()">⚙️ 設定</button>
+        <div id="pill">
+          <button class="mopt"    id="btn-y" onclick="setMode('yoko')">横書き</button>
+          <button class="mopt on" id="btn-t" onclick="setMode('tate')">縦書き</button>
+        </div>
+      </div>
+    </div>
+    <div id="pscroll"></div>
+  </div>
+</div>
+
+<!-- ▓ MODAL ▓ -->
+<div id="overlay" onclick="closeModal(event)">
+  <div id="modal">
+    <h2>📂 Wordファイルを読み込む</h2>
+    <p>.docx ファイルを選択またはドラッグ＆ドロップしてください。</p>
+    <div class="dz" id="dz" onclick="document.getElementById('fin').click()"
+      ondragover="onDO(event)" ondragleave="onDL(event)" ondrop="onDrop(event)">
+      <span class="ico">📄</span>
+      <p>クリックで選択 / ドラッグ＆ドロップ</p>
+    </div>
+    <input type="file" id="fin" accept=".docx" style="display:none" onchange="onFS(event)">
+    <div class="mbtns"><button class="bsec" onclick="closeModal()">キャンセル</button></div>
+  </div>
+</div>
+
+<button class="btn btn-g" id="helpbtn" onclick="toggleHelp()" style="font-size:10px;padding:3px 8px;">❓ ガイド</button>
+<div id="help">
+  <h3>📋 入力ガイド</h3>
+  <table>
+    <tr><td>○場所（夜）</td><td>→ <b>柱</b></td></tr>
+    <tr><td>名前「セリフ」</td><td>→ <b>台詞</b></td></tr>
+    <tr><td>名前Ｍ「〜」</td><td>→ モノローグ</td></tr>
+    <tr><td>　　説明文</td><td>→ <b>ト書き</b></td></tr>
+    <tr><td>【N話】</td><td>→ <b>話数</b></td></tr>
+    <tr><td>× × ×</td><td>→ 場面転換</td></tr>
+    <tr><td colspan="2" style="padding-top:8px;font-size:10px;opacity:.5;">Tab キー → 全角スペース挿入</td></tr>
+    <tr><td colspan="2" style="padding-top:4px;font-size:10px;opacity:.5;">⌘/Ctrl+1〜5 → 柱/ト書/台詞/話数/転換</td></tr>
+    <tr><td colspan="2" style="font-size:10px;opacity:.5;">⌘/Ctrl+Z → 戻る / +Shift → 進む</td></tr>
+  </table>
+</div>
+<div id="toast"></div>
+
+<script src="js/settings.js"></script>
+<script src="js/detect.js"></script>
+<script src="js/format.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/preview.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/import.js"></script>
+</body>
+</html>
